@@ -40,6 +40,8 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
+  contactDeveloper: () => request<{ok: boolean}>("/api/system/contact-developer", {method: "POST"}),
+
   listDrives: () => request<DriveInfo[]>("/api/system/drives"),
 
   pickFolder: (payload: { title?: string; initial_dir?: string; save_as_destination?: boolean }) =>
@@ -54,13 +56,14 @@ export const api = {
       body: JSON.stringify({ path, target }),
     }),
 
-  scanDirectories: (roots: string[], max_depth?: number) =>
+  scanDirectories: (roots: string[], max_depth?: number, formats?: string[]) =>
     request<{ count: number; candidates: ScanCandidate[] }>("/api/scan", {
       method: "POST",
-      body: JSON.stringify({ roots, max_depth }),
+      body: JSON.stringify({ roots, max_depth, formats }),
     }),
 
   listProjects: () => request<ProjectItem[]>("/api/projects"),
+  projectContents: (id: string, relative = "") => request<{name: string; path: string; relative: string; size_bytes: number; entries: {name: string; is_directory: boolean; is_link: boolean; size_bytes: number | null}[]}>(`/api/projects/${id}/contents?relative=${encodeURIComponent(relative)}`),
 
   importProjects: (
     projects: Array<
@@ -103,8 +106,8 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
-  deleteProject: (id: string) =>
-    request<{ deleted: boolean }>(`/api/projects/${id}`, {
+  deleteProject: (id: string, deleteCopy = false) =>
+    request<{ deleted: boolean }>(`/api/projects/${id}?delete_copy=${deleteCopy ? "true" : "false"}`, {
       method: "DELETE",
     }),
 
@@ -141,6 +144,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
     }),
+
+  startBackupJob: (id: string) => request<{job_id: string}>(`/api/projects/${id}/backup-jobs`, {method: "POST", body: "{}"}),
+  backupJob: (jobId: string) => request<{state: "preparing" | "running" | "completed" | "error"; processed: number; total: number; error?: string; result?: {backup: BackupRecord; details: {zip_name: string; archived_files: number}; project: ProjectItem}}>(`/api/backup-jobs/${jobId}`),
 
   listBackups: (projectId?: string) =>
     request<BackupRecord[]>(

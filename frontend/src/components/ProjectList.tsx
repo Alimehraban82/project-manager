@@ -7,6 +7,7 @@ import {
   List,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import { formatBytes, getCopy, translateCategory } from "../i18n";
 import type { LanguageCode, ProjectItem, ViewMode } from "../types";
@@ -17,6 +18,7 @@ interface ProjectListProps {
   projects: ProjectItem[];
   selectedId: string | null;
   onSelectProject: (id: string) => void;
+  onDelete: (id: string) => void;
   onToggleStatus: (project: ProjectItem) => void;
   onQuickBackup: (project: ProjectItem) => void;
   onOpenExplorer: (path: string) => void;
@@ -36,6 +38,7 @@ export function ProjectList({
   projects,
   selectedId,
   onSelectProject,
+  onDelete,
   onToggleStatus,
   onQuickBackup,
   onOpenExplorer,
@@ -169,7 +172,7 @@ export function ProjectList({
               </div>
 
               {renderStatusPill(project)}
-
+              <button type="button" className="icon-btn" title={language === "fa" ? "حذف از فهرست" : "Remove from list"} aria-label={language === "fa" ? "حذف از فهرست" : "Remove from list"} onClick={(e) => { e.stopPropagation(); onDelete(project.id); }}><Trash2 size={14} /></button>
               <button
                 type="button"
                 className="icon-btn"
@@ -236,6 +239,7 @@ export function ProjectList({
                 ))}
               </div>
 
+              <button type="button" className="btn btn-danger btn-sm" onClick={(e) => { e.stopPropagation(); onDelete(project.id); }}><Trash2 size={14} />{language === "fa" ? "حذف از فهرست" : "Remove from list"}</button>
               <div className="path-box">
                 <span className="path-text">{project.original_path}</span>
               </div>

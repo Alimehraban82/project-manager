@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "./api";
+import { DEFAULT_FORMATS } from "./components/FormatSelector";
 import { BackupsView } from "./components/BackupsView";
 import { DestinationView } from "./components/DestinationView";
 import { InspectorPanel } from "./components/InspectorPanel";
@@ -9,7 +10,7 @@ import { ScannerView } from "./components/ScannerView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { SummaryCards } from "./components/SummaryCards";
-import { getCopy } from "./i18n";
+import { getCopy, formatBytes } from "./i18n";
 import type {
   AppConfig,
   BackupRecord,
@@ -24,6 +25,8 @@ import type {
 } from "./types";
 
 const FALLBACK_CONFIG: AppConfig = {
+  onboarding_completed: false,
+  scan_formats: DEFAULT_FORMATS,
   theme: "dark",
   language: "en",
   destination_path: "",
@@ -32,12 +35,17 @@ const FALLBACK_CONFIG: AppConfig = {
   excluded_folders: ["node_modules", ".venv", "__pycache__", ".git", "dist", "build"],
   scan_max_depth: 4,
   last_scan_paths: [],
-  custom_categories: ["Personal", "University", "Other"],
+  custom_categories: ["Personal", "Other"],
   default_view_mode: "compact",
 };
 
 export function App() {
   const [config, setConfig] = useState<AppConfig>(FALLBACK_CONFIG);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteCopy, setDeleteCopy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [contents, setContents] = useState<Awaited<ReturnType<typeof api.projectContents>> | null>(null);
+  const [tourStep, setTourStep] = useState<number | null>(null);
   const [dataDir, setDataDir] = useState<string>("");
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [drives, setDrives] = useState<DriveInfo[]>([]);
@@ -48,6 +56,7 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState<"all" | ProjectStatus>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [backupProgress, setBackupProgress] = useState<{title: string; state: string; processed: number; total: number} | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
 
@@ -75,6 +84,7 @@ export function App() {
         api.health(),
       ]);
       setConfig(cfg);
+      if (!cfg.onboarding_completed) setTourStep(0);
       setViewMode(cfg.default_view_mode || "compact");
       setProjects(projList);
       setDrives(driveList);
@@ -192,9 +202,19 @@ export function App() {
   };
 
   const handleCreateBackup = async (id: string) => {
+    if (backupProgress) return;
     setBusyAction(`backup-${id}`);
+    setBackupProgress({title: projects.find(p => p.id === id)?.title || id, state: "preparing", processed: 0, total: 0});
     try {
-      const res = await api.createBackup(id);
+      const started = await api.startBackupJob(id);
+      let job = await api.backupJob(started.job_id);
+      while (job.state === "preparing" || job.state === "running") {
+        setBackupProgress(prev => prev ? {...prev, state: job.state, processed: job.processed, total: job.total} : prev);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        job = await api.backupJob(started.job_id);
+      }
+      if (job.state === "error" || !job.result) throw new Error(job.error || "Backup failed");
+      const res = job.result;
       setProjects((prev) => prev.map((p) => (p.id === id ? res.project : p)));
       setBackups((prev) => [{ ...res.backup, exists_on_disk: true }, ...prev]);
       notify(`${res.details.zip_name} (${res.details.archived_files} files)`, "success");
@@ -202,6 +222,7 @@ export function App() {
       notify(err instanceof Error ? err.message : "ZIP backup failed", "error");
     } finally {
       setBusyAction(null);
+      setBackupProgress(null);
     }
   };
 
@@ -213,9 +234,11 @@ export function App() {
     }
   };
 
-  const handleDeleteProject = async (id: string) => {
+  const handleDeleteProject = async (id: string, removeCopy = false) => {
+    setDeleting(true);
     try {
-      await api.deleteProject(id);
+      await api.deleteProject(id, removeCopy);
+      setDeleteId(null);
       setProjects((prev) => {
         const remaining = prev.filter((p) => p.id !== id);
         if (selectedId === id) {
@@ -227,7 +250,7 @@ export function App() {
       notify(t.common.success, "success");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to remove project", "error");
-    }
+    } finally { setDeleting(false); }
   };
 
   const handleAddSingleFolder = async () => {
@@ -267,9 +290,9 @@ export function App() {
     return res.selected;
   };
 
-  const handleRunScan = async (roots: string[], depth: number): Promise<ScanCandidate[]> => {
+  const handleRunScan = async (roots: string[], depth: number, formats: string[]): Promise<ScanCandidate[]> => {
     try {
-      const res = await api.scanDirectories(roots, depth);
+      const res = await api.scanDirectories(roots, depth, formats);
       return res.candidates;
     } catch (err) {
       notify(err instanceof Error ? err.message : "Scan failed", "error");
@@ -400,7 +423,8 @@ export function App() {
                 language={config.language}
                 projects={filteredProjects}
                 selectedId={selectedId}
-                onSelectProject={setSelectedId}
+                onSelectProject={(id) => { setSelectedId(id); void api.projectContents(id).then(setContents).catch((err) => notify(err instanceof Error ? err.message : "Error", "error")); }}
+                onDelete={(id) => { setDeleteCopy(false); setDeleteId(id); }}
                 onToggleStatus={handleToggleStatus}
                 onQuickBackup={(proj) => void handleCreateBackup(proj.id)}
                 onOpenExplorer={(path) => void handleOpenIn(path, "explorer")}
@@ -426,6 +450,8 @@ export function App() {
               drives={drives}
               hasDestination={Boolean(config.destination_path)}
               defaultDepth={config.scan_max_depth}
+              formats={config.scan_formats}
+              onFormatsChange={(formats) => handleUpdateConfig({scan_formats: formats})}
               onPickFolder={handlePickScanFolder}
               onRunScan={handleRunScan}
               onImportCandidates={handleImportCandidates}
@@ -465,6 +491,7 @@ export function App() {
               config={config}
               dataDir={dataDir}
               onUpdateConfig={handleUpdateConfig}
+              onShowTour={() => setTourStep(0)}
             />
           )}
         </div>
@@ -482,11 +509,49 @@ export function App() {
         onSyncUpdates={handleSyncUpdates}
         onCreateBackup={handleCreateBackup}
         onOpenIn={handleOpenIn}
-        onDeleteProject={handleDeleteProject}
+        onDeleteProject={async (id) => { setDeleteCopy(false); setDeleteId(id); }}
         onNotify={notify}
         busyAction={busyAction}
       />
 
+      {deleteId && <div className="tour-overlay"><div className="glass-card tour-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <h2 id="delete-title">{config.language === "fa" ? "حذف پروژه" : "Remove project"}</h2>
+        <p>{config.language === "fa" ? "پروژه از فهرست حذف می‌شود. پوشه اصلی حذف نخواهد شد." : "The project will be removed from the list. Its original folder will not be deleted."}</p>
+        <div className="mono-path">{projects.find(p => p.id === deleteId)?.copied_path || (config.language === "fa" ? "نسخه کپی‌شده ندارد" : "No copied folder")}</div>
+        <label><input type="checkbox" checked={deleteCopy} disabled={!projects.find(p => p.id === deleteId)?.copied_path} onChange={e => setDeleteCopy(e.target.checked)} /> {config.language === "fa" ? "نسخه کپی‌شده در فضای کار را نیز برای همیشه حذف کن" : "Also permanently delete the copied folder in the workspace"}</label>
+        {deleteCopy && <p style={{color:"var(--rose)"}}>{config.language === "fa" ? "هشدار: این حذف قابل بازگردانی نیست و بکاپ‌های داخل پوشه نیز حذف می‌شوند." : "Warning: this is permanent and also removes backups inside the copied folder."}</p>}
+        <div className="tour-actions"><button className="btn" disabled={deleting} onClick={() => setDeleteId(null)}>{config.language === "fa" ? "انصراف" : "Cancel"}</button><button className="btn btn-danger" disabled={deleting} onClick={() => void handleDeleteProject(deleteId, deleteCopy)}>{config.language === "fa" ? "تأیید حذف" : "Confirm removal"}</button></div>
+      </div></div>}
+      {contents && <div className="tour-overlay"><div className="glass-card tour-dialog contents-dialog" role="dialog" aria-modal="true" aria-labelledby="contents-title">
+        <h2 id="contents-title">{contents.name}</h2><div className="mono-path">{contents.path}</div>
+        <p>{config.language === "fa" ? "حجم ثبت‌شده در پروژه" : "Recorded project size"}: {formatBytes(contents.size_bytes)}</p>
+        {contents.relative && <button type="button" className="btn btn-sm" onClick={() => { const parent = contents.relative.replace(/[/\\][^/\\]+$/, ""); const target = parent === contents.relative ? "" : parent; if (selectedId) void api.projectContents(selectedId, target).then(setContents).catch(err => notify(String(err), "error")); }}>{config.language === "fa" ? "پوشه بالاتر" : "Parent folder"}</button>}
+        <ul>{contents.entries.map((entry) => <li key={entry.name}>{entry.is_directory ? <button type="button" className="btn btn-sm" onClick={() => { if (selectedId) void api.projectContents(selectedId, [contents.relative, entry.name].filter(Boolean).join("/")).then(setContents).catch(err => notify(String(err), "error")); }}>📁 {entry.name}</button> : <span>{entry.is_link ? "↗" : "📄"} {entry.name} {entry.size_bytes !== null ? ` · ${formatBytes(entry.size_bytes)}` : ""}</span>}</li>)}</ul>
+        <button className="btn" onClick={() => setContents(null)}>{config.language === "fa" ? "بستن" : "Close"}</button>
+      </div></div>}
+      {tourStep !== null && (() => {
+        const steps = config.language === "fa" ? [
+          ["به DevVault خوش آمدید", "پروژه‌های خود را به‌صورت آفلاین مدیریت کنید. زبان و ظاهر را از نوار کناری تغییر دهید."],
+          ["فضای کار", "از بخش مقصد، پوشه فضای کار خود را انتخاب کنید. نسخه اصلی پروژه‌ها دست‌نخورده می‌ماند."],
+          ["اسکن پوشه", "در بخش اسکن، پوشه دلخواه را انتخاب و پروژه‌ها را پیدا کنید."],
+          ["مدیریت و بکاپ", "در داشبورد وضعیت پروژه را تغییر دهید و از پروژه‌ها بکاپ ZIP بسازید."]
+        ] : [
+          ["Welcome to DevVault", "Manage projects offline. Change the language or theme from the sidebar."],
+          ["Workspace", "Choose a destination folder. Your original projects are left untouched."],
+          ["Scan a folder", "Open System Scan, choose a custom folder and discover projects."],
+          ["Manage and back up", "Change project status in the dashboard and create ZIP backups."]
+        ];
+        return <div className="tour-overlay" role="presentation"><div className="glass-card tour-dialog" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+          <div className="field-label">{tourStep + 1} / {steps.length}</div>
+          <h2 id="tour-title">{steps[tourStep][0]}</h2><p>{steps[tourStep][1]}</p>
+          <div className="tour-actions">
+            {tourStep > 0 && <button className="btn" onClick={() => setTourStep(tourStep - 1)}>{config.language === "fa" ? "قبلی" : "Back"}</button>}
+            <button className="btn" onClick={() => { setTourStep(null); void handleUpdateConfig({onboarding_completed: true}); }}>{config.language === "fa" ? "بستن" : "Skip"}</button>
+            <button className="btn btn-primary" onClick={() => { if (tourStep < steps.length - 1) setTourStep(tourStep + 1); else { setTourStep(null); void handleUpdateConfig({onboarding_completed: true}); } }}>{tourStep === steps.length - 1 ? (config.language === "fa" ? "پایان" : "Finish") : (config.language === "fa" ? "بعدی" : "Next")}</button>
+          </div>
+        </div></div>;
+      })()}
+      {backupProgress && <div className="backup-progress" role="status"><strong>{config.language === "fa" ? "در حال تهیه بکاپ" : "Backing up"}: {backupProgress.title}</strong><div>{backupProgress.state === "preparing" ? (config.language === "fa" ? "در حال بررسی فایل‌ها…" : "Preparing files…") : `${formatBytes(backupProgress.processed)} / ${formatBytes(backupProgress.total)}`}</div><progress max={100} value={backupProgress.total > 0 ? Math.min(100, backupProgress.processed / backupProgress.total * 100) : undefined} /></div>}
       {/* Toast Notification */}
       {toast && (
         <div className={`toast-banner ${toast.type}`} role="status">

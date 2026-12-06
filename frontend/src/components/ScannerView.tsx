@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { formatBytes, getCopy, translateCategory } from "../i18n";
 import type { DriveInfo, LanguageCode, ScanCandidate } from "../types";
+import { FormatSelector } from "./FormatSelector";
 import { TechIcon } from "./TechIcon";
 
 interface ScannerViewProps {
@@ -18,8 +19,10 @@ interface ScannerViewProps {
   drives: DriveInfo[];
   hasDestination: boolean;
   defaultDepth: number;
+  formats: string[];
+  onFormatsChange: (formats: string[]) => Promise<void>;
   onPickFolder: () => Promise<string | null>;
-  onRunScan: (roots: string[], depth: number) => Promise<ScanCandidate[]>;
+  onRunScan: (roots: string[], depth: number, formats: string[]) => Promise<ScanCandidate[]>;
   onImportCandidates: (candidates: ScanCandidate[], copyToDest: boolean) => Promise<void>;
 }
 
@@ -28,6 +31,8 @@ export function ScannerView({
   drives,
   hasDestination,
   defaultDepth,
+  formats,
+  onFormatsChange,
   onPickFolder,
   onRunScan,
   onImportCandidates,
@@ -57,7 +62,7 @@ export function ScannerView({
     if (selectedRoots.length === 0) return;
     setScanning(true);
     try {
-      const found = await onRunScan(selectedRoots, maxDepth);
+      const found = await onRunScan(selectedRoots, maxDepth, formats);
       setCandidates(found);
       const autoPick = new Set(
         found.filter((c) => !c.already_tracked).map((c) => c.original_path)
@@ -110,14 +115,14 @@ export function ScannerView({
               {t.scan.subtitle}
             </div>
           </div>
-          <button type="button" className="btn btn-sm" onClick={handleAddCustomFolder}>
-            <FolderPlus size={14} />
-            <span>{t.scan.customFolderBtn}</span>
-          </button>
+
         </div>
 
         <div className="field-label">{t.scan.drivesHeading}</div>
         <div className="drive-grid">
+          <button type="button" className="drive-tile custom-folder-tile" onClick={handleAddCustomFolder}>
+            <FolderPlus size={22} /><strong>{t.scan.customFolderBtn}</strong>
+          </button>
           {drives.map((drive) => {
             const selected = selectedRoots.includes(drive.path);
             const usedPct =
@@ -149,6 +154,7 @@ export function ScannerView({
           })}
         </div>
 
+        <FormatSelector language={language} value={formats} onChange={(v) => void onFormatsChange(v)} />
         <div className="field-label">{t.scan.selectedTargets}</div>
         {selectedRoots.length === 0 ? (
           <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{t.scan.noTargets}</div>

@@ -12,6 +12,8 @@ export type SyncState =
   | "copied_missing";
 
 export interface AppConfig {
+  onboarding_completed: boolean;
+  scan_formats: string[];
   theme: ThemeMode;
   language: LanguageCode;
   destination_path: string;

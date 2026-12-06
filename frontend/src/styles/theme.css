@@ -56,10 +56,10 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="light"] {
-  --bg-base: #f5f7fa;
-  --bg-elevated: rgba(255, 255, 255, 0.85);
-  --bg-glass: rgba(255, 255, 255, 0.72);
-  --bg-glass-strong: rgba(255, 255, 255, 0.88);
+  --bg-base: #e8edf3;
+  --bg-elevated: rgba(240, 244, 248, 0.94);
+  --bg-glass: rgba(246, 249, 252, 0.83);
+  --bg-glass-strong: rgba(235, 241, 248, 0.95);
   --bg-glass-hover: rgba(15, 23, 42, 0.045);
   --bg-glass-active: rgba(59, 102, 245, 0.1);
   --bg-input: rgba(15, 23, 42, 0.04);
@@ -70,7 +70,7 @@ html[data-theme="light"] {
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #7c8aa0;
+  --text-muted: #52647b;
 
   --accent: #3b66f5;
   --accent-strong: #2752e4;
@@ -1121,3 +1121,36 @@ html[dir="rtl"] .toggle-switch.on .toggle-knob {
     transform: rotate(360deg);
   }
 }
+
+/* Neutral controls remain distinct in light mode. */
+html[data-theme="light"] .btn:not(.btn-primary):not(.btn-emerald):not(.btn-amber):not(.btn-danger),
+html[data-theme="light"] .icon-btn, html[data-theme="light"] .pill-btn, html[data-theme="light"] .segmented-btn {
+  background: #dbe5f0; color: #253c57; border: 1px solid #b5c6d8;
+}
+html[data-theme="light"] .btn:not(.btn-primary):not(.btn-emerald):not(.btn-amber):not(.btn-danger):hover:not(:disabled),
+html[data-theme="light"] .icon-btn:hover, html[data-theme="light"] .pill-btn:hover, html[data-theme="light"] .segmented-btn:hover { background: #cbdbea; color: #142b45; }
+html[data-theme="light"] .pill-btn.active, html[data-theme="light"] .segmented-btn.active { background: #c4d6f4; color: #153e91; border-color: #7198d8; }
+html[data-theme="light"] .btn-primary { background: #315bd0; color: #fff; }
+html[data-theme="light"] .btn-primary:hover:not(:disabled) { background: #2449ae; }
+
+.custom-folder-tile { color: var(--accent-text); border-color: var(--border-focus); background: var(--accent-soft); min-height: 78px; justify-content: center; }
+.tour-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(5, 10, 20, .65); padding: 20px; }
+.tour-dialog { width: min(480px, 100%); padding: 24px; background: var(--bg-base); color: var(--text-primary); }
+.tour-dialog p { color: var(--text-secondary); min-height: 48px; }
+.tour-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.contents-dialog { max-height: 80vh; overflow: auto; }
+.contents-dialog ul { padding-inline-start: 20px; overflow-wrap: anywhere; }
+
+.format-selector p { color: var(--text-secondary); font-size: 12px; }
+.format-selector fieldset { border: 1px solid var(--border-glass-strong); border-radius: var(--radius-sm); margin: 8px 0; }
+.format-options { display: flex; flex-wrap: wrap; gap: 9px 14px; }
+.format-options label { display: inline-flex; align-items: center; gap: 3px; color: var(--text-primary); }
+.format-options input { accent-color: var(--accent); }
+.format-add { display: flex; gap: 8px; margin-top: 8px; }
+
+.telegram-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:10px 18px; border:1px solid #1788b8; border-radius:10px; background:#168cc1; color:white; font:inherit; font-weight:700; cursor:pointer; box-shadow:0 5px 16px rgba(0,120,180,.25); }
+.telegram-button:hover { background:#0874a6; }
+
+.backup-progress { position:fixed; z-index:500; bottom:18px; inset-inline-end:18px; min-width:260px; padding:14px; border-radius:12px; border:1px solid var(--border-glass-strong); background:var(--bg-base); color:var(--text-primary); box-shadow:var(--glass-shadow); }
+.backup-progress progress { width:100%; accent-color:var(--accent); }

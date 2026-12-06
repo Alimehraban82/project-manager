@@ -6,7 +6,6 @@ import {
   Folder,
   Gamepad2,
   Globe,
-  GraduationCap,
   Layers,
   Palette,
   Terminal,
@@ -31,9 +30,6 @@ export function TechIcon({ projectType, size = 17 }: TechIconProps) {
   }
   if (t.includes("blender") || t.includes("3d")) {
     return <Box size={size} />;
-  }
-  if (t.includes("university") || t.includes("academic")) {
-    return <GraduationCap size={size} />;
   }
   if (t.includes("game")) {
     return <Gamepad2 size={size} />;

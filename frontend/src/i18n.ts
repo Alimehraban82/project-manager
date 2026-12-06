@@ -2,7 +2,7 @@ import type { LanguageCode } from "./types";
 
 export const TRANSLATIONS = {
   en: {
-    appName: "Antigravity Dev Tools",
+    appName: "DevVault",
     appSubtitle: "Project Manager",
     headerTitle: "Centralized Project Management",
     offlineBadge: "100% Local & Offline",
@@ -29,7 +29,6 @@ export const TRANSLATIONS = {
       searchPlaceholder: "Search projects, paths, or tech...",
       all: "All",
       personal: "Personal",
-      university: "University",
       other: "Other",
       compactView: "Compact List",
       detailedView: "Detailed View",
@@ -156,7 +155,7 @@ export const TRANSLATIONS = {
     },
   },
   fa: {
-    appName: "Antigravity Dev Tools",
+    appName: "DevVault",
     appSubtitle: "مدیریت متمرکز پروژه‌ها",
     headerTitle: "مدیریت متمرکز پروژه‌ها",
     offlineBadge: "۱۰۰٪ محلی و آفلاین",
@@ -183,7 +182,6 @@ export const TRANSLATIONS = {
       searchPlaceholder: "جستجو در نام پروژه، مسیر یا تکنولوژی...",
       all: "همه",
       personal: "شخصی",
-      university: "دانشگاهی",
       other: "سایر",
       compactView: "نمای فشرده",
       detailedView: "نمای کامل",
@@ -249,7 +247,7 @@ export const TRANSLATIONS = {
       importAndCopy: "افزودن و کپی امن به مقصد",
       selectAllNew: "انتخاب موارد جدید",
       alreadyTracked: "ثبت‌شده",
-      emptyResults: "اسکن را اجرا کنید تا پروژه‌های وب، پایتون، بلندر، دانشگاهی و سایر پروژه‌ها پیدا شوند.",
+      emptyResults: "اسکن را اجرا کنید تا پروژه‌های وب، پایتون، بلندر و سایر پروژه‌ها پیدا شوند.",
       freeOf: "آزاد از",
     },
     destination: {
@@ -344,7 +342,6 @@ export function translateCategory(cat: string, lang: LanguageCode): string {
   const t = TRANSLATIONS[lang].filters;
   const key = cat.trim().toLowerCase();
   if (key === "personal") return t.personal;
-  if (key === "university") return t.university;
   if (key === "other") return t.other;
   return cat;
 }

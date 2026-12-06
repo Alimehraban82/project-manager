@@ -90,7 +90,7 @@ export function DestinationView({
               {t.destination.structurePreview}
             </div>
             <div className="mono-path">
-              {destinationPath}\Personal\&lt;Project_Name&gt; | {destinationPath}\University\&lt;Project_Name&gt;
+              {destinationPath}\Personal\&lt;Project_Name&gt; | {destinationPath}\Other\&lt;Project_Name&gt;
             </div>
           </div>
         )}

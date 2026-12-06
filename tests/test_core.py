@@ -81,15 +81,12 @@ class ProjectManagerCoreTests(unittest.TestCase):
         assert blend_meta is not None
         self.assertEqual(blend_meta["project_type"], "Blender 3D")
 
-        uni_meta = detect_project_metadata(self.uni_dir)
-        assert uni_meta is not None
-        self.assertEqual(uni_meta["project_type"], "University / Academic")
-        self.assertEqual(uni_meta["category"], "University")
-        self.assertEqual(uni_meta["status"], "completed")
+        # Documents are discovered via selected formats, not academic heuristics.
+        self.assertIsNone(detect_project_metadata(self.uni_dir))
 
     def test_scan_copy_sync_and_zip_backup(self) -> None:
         candidates = scan_directories([str(self.source_area)], max_depth=3, destination_path=str(self.dest_area))
-        self.assertEqual(len(candidates), 4)
+        self.assertEqual(len(candidates), 3)
 
         # Upsert React project
         react_cand = next(c for c in candidates if c["clean_folder_name"] == "Cafe_B2B")

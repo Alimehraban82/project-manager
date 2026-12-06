@@ -41,29 +41,6 @@ SKIP_DIR_NAMES = {
     "backups",
 }
 
-UNIVERSITY_KEYWORDS = (
-    "university",
-    "uni",
-    "course",
-    "homework",
-    "assignment",
-    "thesis",
-    "semester",
-    "lecture",
-    "syllabus",
-    "exam",
-    "midterm",
-    "final_project",
-    "term",
-    "دانشگاه",
-    "درس",
-    "جزوه",
-    "تمرین",
-    "پایان",
-    "تحقیق",
-    "امتحان",
-)
-
 COMPLETED_NAME_MARKERS = (
     "final",
     "finished",
@@ -180,7 +157,6 @@ def detect_project_metadata(folder: Path) -> dict[str, Any] | None:
     dirs_lower = {e.name.lower(): e for e in entries if e.is_dir()}
     extensions = {e.suffix.lower() for e in entries if e.is_file() and e.suffix}
 
-    path_lower = str(folder).lower()
     name_lower = folder.name.lower()
 
     tech_tags: list[str] = []
@@ -307,36 +283,15 @@ def detect_project_metadata(folder: Path) -> dict[str, Any] | None:
         project_type = "Web / Static"
         tech_tags.extend(["HTML", "CSS"])
 
-    # 8. University / Academic
-    has_uni_keyword = any(kw in path_lower for kw in UNIVERSITY_KEYWORDS)
-    has_academic_docs = bool(extensions & {".pdf", ".pptx", ".docx", ".tex"})
-    if not is_project and (has_academic_docs and (has_uni_keyword or len(entries) >= 2)):
-        is_project = True
-        project_type = "University / Academic"
-        if ".pdf" in extensions:
-            tech_tags.append("PDF")
-        if ".pptx" in extensions:
-            tech_tags.append("Slides")
-        if ".tex" in extensions:
-            tech_tags.append("LaTeX")
-        if ".docx" in extensions:
-            tech_tags.append("Docs")
-
     if not is_project:
         return None
 
-    # Category suggestion
-    if has_uni_keyword or project_type == "University / Academic":
-        suggested_category = "University"
-    elif project_type in {"Blender 3D", "Design / Media"} and "client" not in path_lower:
-        suggested_category = "Personal"
-    else:
-        suggested_category = "Personal"
+    suggested_category = "Personal"
 
     # Status suggestion
     has_build_artifact = bool(dirs_lower.keys() & {"dist", "build", "release", "out"})
     has_completed_marker = any(m in name_lower for m in COMPLETED_NAME_MARKERS)
-    if has_completed_marker or (project_type == "University / Academic" and ".pdf" in extensions and ".pptx" in extensions):
+    if has_completed_marker:
         suggested_status = "completed"
     elif has_build_artifact and "readme.md" in files_lower:
         suggested_status = "completed"
@@ -382,11 +337,13 @@ def scan_directories(
     roots: list[str],
     max_depth: int = 4,
     destination_path: str = "",
+    formats: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Walk selected drives/directories and detect local projects without descending into detected roots."""
     detected: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
 
+    format_set = {x.strip().lower() for x in formats} if formats is not None else None
     dest_resolved = Path(destination_path).resolve() if destination_path else None
 
     for root_str in roots:
@@ -413,6 +370,15 @@ def scan_directories(
             # Check if current folder itself is a project (skip drive root itself like C:\)
             if depth > 0 or len(current.parts) > 1:
                 meta = detect_project_metadata(current)
+                if format_set is not None:
+                    try:
+                        matched = sorted({entry.suffix.lower() if entry.suffix.lower() in format_set else entry.name.lower() for entry in current.iterdir() if entry.is_file() and (entry.suffix.lower() in format_set or entry.name.lower() in format_set)})
+                    except OSError:
+                        matched = []
+                    if not matched:
+                        meta = None
+                    elif meta is None:
+                        meta = {"title": make_display_title(current.name), "clean_folder_name": sanitize_folder_name(current.name), "original_path": str(current), "project_type": "General / Other", "tech_tags": matched[:5], "category": "Other", "status": "in_progress"}
                 if meta is not None:
                     seen_paths.add(curr_key)
                     stats = compute_folder_stats(current)

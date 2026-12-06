@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Antigravity Dev Tools — Centralized Project Manager."""
+"""PyInstaller spec for DevVault — Project Manager."""
 
 from pathlib import Path
 
@@ -45,7 +45,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="AntigravityProjectManager",
+    name="DevVault",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

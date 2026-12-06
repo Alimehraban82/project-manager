@@ -1,4 +1,4 @@
-"""Desktop entrypoint for Antigravity Dev Tools — Centralized Project Manager."""
+"""Desktop entrypoint for DevVault — Project Manager."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def main() -> None:
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="Antigravity Dev Tools — Centralized Project Manager")
+    parser = argparse.ArgumentParser(description="DevVault — Project Manager")
     parser.add_argument("--dev", action="store_true", help="Load Vite dev server at http://localhost:5173")
     parser.add_argument("--api-only", action="store_true", help="Run FastAPI backend only without PyWebView")
     parser.add_argument("--port", type=int, default=18420, help="Backend HTTP port")
@@ -79,7 +79,7 @@ def main() -> None:
         target_url = f"http://127.0.0.1:{port}"
 
     window = webview.create_window(
-        title="Antigravity Dev Tools — Centralized Project Manager",
+        title="DevVault — Project Manager",
         url=target_url,
         width=1380,
         height=860,

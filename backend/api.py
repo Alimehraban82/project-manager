@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import webbrowser
+import threading
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
@@ -24,6 +27,7 @@ from backend.workspace_ops import (
     check_project_changes,
     copy_project_to_destination,
     create_project_zip_backup,
+    delete_workspace_copy,
     sync_project_updates,
 )
 
@@ -37,6 +41,8 @@ def set_webview_window(window: Any) -> None:
 
 
 class ConfigPatch(BaseModel):
+    onboarding_completed: bool | None = None
+    scan_formats: list[str] | None = None
     theme: Literal["dark", "light"] | None = None
     language: Literal["en", "fa"] | None = None
     destination_path: str | None = None
@@ -60,6 +66,7 @@ class OpenActionRequest(BaseModel):
 
 
 class ScanRequest(BaseModel):
+    formats: list[str] | None = None
     roots: list[str]
     max_depth: int | None = Field(default=None, ge=1, le=10)
 
@@ -107,7 +114,7 @@ class BackupRequest(BaseModel):
 
 def create_app(store: LocalStore | None = None) -> FastAPI:
     local_store = store or LocalStore()
-    app = FastAPI(title="Antigravity Dev Tools — Centralized Project Manager", version="1.0.0")
+    app = FastAPI(title="DevVault — Project Manager", version="1.0.0")
 
     app.add_middleware(
         CORSMiddleware,
@@ -181,13 +188,19 @@ def create_app(store: LocalStore | None = None) -> FastAPI:
         dest_path = cfg.get("destination_path", "")
         local_store.update_config({"last_scan_paths": payload.roots})
 
-        results = scan_directories(payload.roots, max_depth=depth, destination_path=dest_path)
+        results = scan_directories(payload.roots, max_depth=depth, destination_path=dest_path, formats=payload.formats if payload.formats is not None else cfg.get("scan_formats"))
         for item in results:
             existing = local_store.get_project_by_original_path(item["original_path"])
             item["already_tracked"] = existing is not None
             item["existing_id"] = existing["id"] if existing else None
 
         return {"count": len(results), "candidates": results}
+
+    @app.post("/api/system/contact-developer")
+    def contact_developer() -> dict[str, bool]:
+        if not webbrowser.open("https://web.telegram.org/k/#@alimehraban2237"):
+            raise HTTPException(status_code=500, detail="Could not open the browser")
+        return {"ok": True}
 
     @app.get("/api/projects")
     def list_projects() -> list[dict[str, Any]]:
@@ -259,11 +272,45 @@ def create_app(store: LocalStore | None = None) -> FastAPI:
         return updated
 
     @app.delete("/api/projects/{project_id}")
-    def delete_project(project_id: str) -> dict[str, Any]:
+    def delete_project(project_id: str, delete_copy: bool = Query(default=False)) -> dict[str, Any]:
+        project = local_store.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        if delete_copy:
+            with jobs_lock:
+                if any(j["state"] in ("preparing", "running") for j in backup_jobs.values()):
+                    raise HTTPException(status_code=409, detail="Wait for running backups to finish before deleting a workspace copy")
+            try:
+                delete_workspace_copy(project, local_store.get_config().get("destination_path", ""), local_store.list_projects())
+            except (OSError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         ok = local_store.delete_project(project_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Project not found")
         return {"deleted": True}
+
+    @app.get("/api/projects/{project_id}/contents")
+    def project_contents(project_id: str, relative: str = Query(default="")) -> dict[str, Any]:
+        proj = local_store.get_project(project_id)
+        if not proj:
+            raise HTTPException(status_code=404, detail="Project not found")
+        copied = proj.get("copied_path", "")
+        root = Path(copied) if copied and Path(copied).is_dir() else Path(proj["original_path"])
+        if not root.is_dir():
+            raise HTTPException(status_code=404, detail="Project folder not found")
+        root = root.resolve()
+        selected = (root / relative).resolve()
+        if not selected.is_relative_to(root) or not selected.is_dir():
+            raise HTTPException(status_code=400, detail="Invalid project subfolder")
+        try:
+            entries = []
+            for path in selected.iterdir():
+                stat = path.stat(follow_symlinks=False)
+                entries.append({"name": path.name, "is_directory": path.is_dir() and not path.is_symlink(), "is_link": path.is_symlink(), "size_bytes": stat.st_size if path.is_file() and not path.is_symlink() else None})
+            entries.sort(key=lambda item: (not item["is_directory"], item["name"].casefold()))
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"name": selected.name, "path": str(selected), "relative": str(selected.relative_to(root)) if selected != root else "", "size_bytes": proj.get("size_bytes", 0), "entries": entries}
 
     @app.post("/api/projects/{project_id}/copy")
     def copy_project(project_id: str) -> dict[str, Any]:
@@ -341,8 +388,7 @@ def create_app(store: LocalStore | None = None) -> FastAPI:
             updated["copied_exists"] = bool(updated.get("copied_path")) and Path(updated["copied_path"]).exists()
         return {"project": updated, "synced_files": synced_files}
 
-    @app.post("/api/projects/{project_id}/backup")
-    def backup_project(project_id: str, payload: BackupRequest | None = None) -> dict[str, Any]:
+    def make_backup(project_id: str, payload: BackupRequest | None = None, progress: Any = None) -> dict[str, Any]:
         proj = local_store.get_project(project_id)
         if not proj:
             raise HTTPException(status_code=404, detail="Project not found")
@@ -364,6 +410,7 @@ def create_app(store: LocalStore | None = None) -> FastAPI:
                 use_subfolder=use_subfolder,
                 excluded_folders=excluded_folders,
                 prefer_copied=prefer_copied,
+                progress=progress,
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -383,6 +430,44 @@ def create_app(store: LocalStore | None = None) -> FastAPI:
                 updated_proj["copied_path"]
             ).exists()
         return {"backup": record, "details": res, "project": updated_proj}
+
+    @app.post("/api/projects/{project_id}/backup")
+    def backup_project(project_id: str, payload: BackupRequest | None = None) -> dict[str, Any]:
+        return make_backup(project_id, payload)
+
+    backup_jobs: dict[str, dict[str, Any]] = {}
+    jobs_lock = threading.Lock()
+
+    @app.post("/api/projects/{project_id}/backup-jobs")
+    def start_backup_job(project_id: str, payload: BackupRequest | None = None) -> dict[str, str]:
+        if not local_store.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        with jobs_lock:
+            if any(j["project_id"] == project_id and j["state"] in ("preparing", "running") for j in backup_jobs.values()):
+                raise HTTPException(status_code=409, detail="A backup is already running for this project")
+            job_id = uuid.uuid4().hex
+            backup_jobs[job_id] = {"project_id": project_id, "state": "preparing", "processed": 0, "total": 0}
+        def report(processed: int, total: int, state: str) -> None:
+            with jobs_lock:
+                backup_jobs[job_id].update(processed=processed, total=total, state=state)
+        def worker() -> None:
+            try:
+                result = make_backup(project_id, payload, report)
+                with jobs_lock:
+                    backup_jobs[job_id].update(state="completed", result=result)
+            except Exception as exc:
+                detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+                with jobs_lock:
+                    backup_jobs[job_id].update(state="error", error=str(detail))
+        threading.Thread(target=worker, daemon=True).start()
+        return {"job_id": job_id}
+
+    @app.get("/api/backup-jobs/{job_id}")
+    def get_backup_job(job_id: str) -> dict[str, Any]:
+        with jobs_lock:
+            if job_id not in backup_jobs:
+                raise HTTPException(status_code=404, detail="Backup job not found")
+            return dict(backup_jobs[job_id])
 
     @app.get("/api/backups")
     def list_backups(project_id: str | None = Query(default=None)) -> list[dict[str, Any]]:

@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
+import { api } from "../api";
 import { Save } from "lucide-react";
+import { FormatSelector } from "./FormatSelector";
 import { getCopy } from "../i18n";
 import type { AppConfig, LanguageCode, ThemeMode } from "../types";
 
 interface SettingsViewProps {
   config: AppConfig;
   dataDir: string;
+  onShowTour: () => void;
   onUpdateConfig: (patch: Partial<AppConfig>) => Promise<void>;
 }
 
-export function SettingsView({ config, dataDir, onUpdateConfig }: SettingsViewProps) {
+export function SettingsView({ config, dataDir, onUpdateConfig, onShowTour }: SettingsViewProps) {
   const t = getCopy(config.language);
   const [excludedText, setExcludedText] = useState(config.excluded_folders.join(", "));
   const [categoriesText, setCategoriesText] = useState(config.custom_categories.join(", "));
@@ -32,7 +35,7 @@ export function SettingsView({ config, dataDir, onUpdateConfig }: SettingsViewPr
       .filter(Boolean);
     await onUpdateConfig({
       excluded_folders: excluded,
-      custom_categories: categories.length > 0 ? categories : ["Personal", "University", "Other"],
+      custom_categories: categories.length > 0 ? categories : ["Personal", "Other"],
       scan_max_depth: scanDepth,
     });
   };
@@ -180,6 +183,18 @@ export function SettingsView({ config, dataDir, onUpdateConfig }: SettingsViewPr
         </div>
       </div>
 
+      <div className="glass-card section-card"><FormatSelector language={config.language} value={config.scan_formats} onChange={(v) => void onUpdateConfig({ scan_formats: v })} /></div>
+      <div className="glass-card section-card">
+        <div className="field-label">{config.language === "fa" ? "آموزش و درباره سازنده" : "Help & About"}</div>
+        <button type="button" className="btn" onClick={onShowTour}>{config.language === "fa" ? "مشاهده دوباره آموزش" : "Replay walkthrough"}</button>
+        <div><strong>DevVault</strong> · v1.0.0</div>
+        <div>{config.language === "fa" ? "سازنده" : "Developer"}: <span dir="ltr">Ali Mehraban</span></div>
+        <button className="telegram-button" type="button" onClick={() => void api.contactDeveloper().catch(() => window.alert(config.language === "fa" ? "مرورگر باز نشد. آدرس تلگرام: t.me/alimehraban2237" : "Could not open the browser. Telegram: t.me/alimehraban2237"))}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21.85 4.67 18.66 19.7c-.24 1.06-.87 1.32-1.76.82l-4.85-3.58-2.34 2.25c-.26.26-.48.48-.98.48l.35-4.94 8.99-8.13c.39-.35-.08-.55-.61-.2L6.35 13.4l-4.79-1.5c-1.04-.32-1.06-1.04.22-1.54L20.5 3.13c.87-.32 1.62.2 1.35 1.54Z" /></svg>
+          {config.language === "fa" ? "گفتگو در تلگرام" : "Chat on Telegram"}
+        </button>
+        <div>Python · FastAPI · PyWebView · React · TypeScript · Vite</div>
+      </div>
       {/* Local Storage Info */}
       <div className="glass-card section-card">
         <div className="field-label">{t.settings.storageInfo}</div>

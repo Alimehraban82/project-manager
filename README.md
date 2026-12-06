@@ -1,107 +1,49 @@
-# Antigravity Dev Tools — Centralized Project Manager
+# DevVault — مدیریت پروژه آفلاین
 
-A 100% offline-first Windows desktop application for scanning, organizing, safely copying, tracking, backing up, and launching local developer, 3D, design, and university projects.
+DevVault یک برنامه دسکتاپ ویندوز برای شناسایی و مدیریت پروژه‌های محلی است. رابط با React و TypeScript و بک‌اند با FastAPI و PyWebView ساخته شده‌اند. بخش اصلی به اینترنت نیاز ندارد؛ دکمه گفت‌وگو با سازنده مرورگر و تلگرام وب را باز می‌کند و به اینترنت نیاز دارد.
 
-Built with **Python (FastAPI + PyWebView)** and **React + TypeScript + Vite**, designed to package cleanly into a single standalone Windows `.exe` via **PyInstaller** with zero external/cloud dependencies.
+## قابلیت‌ها
 
----
+- رابط فارسی/انگلیسی و تیره/روشن، آموزش اولیه و تنظیم فضای کار.
+- اسکن پوشه یا درایو با فرمت‌های قابل انتخاب برای اسناد، کد، طراحی، سه‌بعدی و مدل‌های هوش مصنوعی. برای اعمال تغییرات دکمه «ذخیره فرمت‌ها» را بزنید. مطابقت روی فایل‌های مستقیم هر پوشه انجام می‌شود؛ پس از شناسایی یک پوشه، اسکن وارد آن نمی‌شود. نام‌هایی مانند `package.json` دقیقاً و پسوندها مانند `.docx` تطبیق می‌یابند.
+- کپی پروژه به فضای کار بدون جابه‌جایی فایل اصلی، تشخیص تغییرات و همگام‌سازی.
+- نمایش فقط‌خواندنی فایل‌ها و مرور زیرپوشه‌ها؛ حجم نمایش داده‌شده، حجم ثبت‌شده پروژه در زمان اسکن است و لزوماً حجم زنده پوشه فعلی نیست.
+- بکاپ ZIP در پس‌زمینه با نمایش پیشرفت. پوشه‌های مستثنا و فایل‌های موقت مطابق تنظیمات حذف می‌شوند و فایل‌های فشرده‌شده رایج به‌صورت ذخیره‌شده در ZIP قرار می‌گیرند. بکاپ‌ها تا پایان عملیات در فایل موقت ذخیره می‌شوند؛ برنامه را تا پایان عملیات باز نگه دارید. فایل‌هایی که هم‌زمان تغییر کنند ممکن است خطا ایجاد کنند؛ برای نسخه قابل اعتماد بهتر است برنامه‌های ویرایش‌کننده را ببندید.
+- حذف از فهرست یا حذف دائمی نسخه کپی‌شده با تأیید. حذف نسخه کپی‌شده تنها در فضای کار فعلی مجاز است و مسیرهای هم‌پوشان با منابع، پروژه‌های دیگر، لینک‌ها و نقاط اتصال رد می‌شوند. بکاپ‌های داخل پوشه کپی‌شده نیز حذف خواهند شد. پیش از حذف، از اطلاعات مهم پشتیبان مستقل تهیه کنید.
+- دسته دانشگاهی قدیمی در داده‌ها به Other منتقل می‌شود، اما فایل‌ها و مسیرهای آنها جابه‌جا نمی‌شوند.
 
-## Key Features
+## اجرا و ساخت در ویندوز
 
-- **100% Local & Offline:** Zero external APIs or cloud services. Project type detection runs via local filesystem heuristics (`package.json`, `requirements.txt` / `.py`, `.blend`, `Cargo.toml`, `go.mod`, `.csproj`, academic/course files & keywords, etc.).
-- **Persistent Local Config & Database:** Stored in `%APPDATA%\AntigravityDevTools\` (`config.json` + `projects.db` SQLite). Create an empty `portable.flag` file beside the app/exe to store `data/` portably in the application folder instead.
-- **System Scanner:** Select drives or custom folders (via native Windows Folder Picker) to detect projects with exact **Original Path**, folder size, file count, category suggestion, and tech tags.
-- **Non-Destructive Safe Copy:** Original projects are never moved or deleted. Confirmed projects are copied into your chosen Destination Workspace organized cleanly by category (`Personal`, `University`, `Other`, or custom categories) with sanitized folder names.
-- **Smart Sync / Change Detection:** Compares timestamps, sizes, and SHA-256 hashes between Original Path and Copied Path, highlighting modified/added files and letting you sync updates with one click.
-- **Two-State Progress Tracking:** Strictly `In Progress` (`نیمه‌تمام`) and `Ready / Completed` (`آماده / تمام‌شده`) with single-click toggle and summary filter cards.
-- **One-Click In-Folder ZIP Backup:** Creates timestamped archives (e.g., `Cafe_B2B_Backup_2026-11-29.zip`) directly inside each project's folder (or `Backups/` subfolder), with a toggleable exclusion filter for `node_modules`, `.venv`, `__pycache__`, `.git`, `dist`, `build`, etc.
-- **Quick Actions & Notes:** One-click launch in **VS Code**, **Windows File Explorer**, or **Windows Terminal / PowerShell**, plus persistent Quick Notes per project.
-- **True Black Glassmorphism + Light Mode & EN/FA RTL:** Launches by default in True Black Dark Mode (`#050507`) and English (`EN`), with instant toggles to Alabaster Light Mode (`#F5F7FA`) and Persian (`FA`) with full RTL layout flip (`Vazirmatn` font).
+پیش‌نیاز: Python 3.11 یا 3.12، Node.js 18 یا بالاتر، npm و WebView2 Runtime. در PowerShell و داخل ریشه پروژه:
 
----
-
-## Project Structure
-
-```text
-project manager/
-├── main.py                  # Desktop entrypoint (FastAPI + PyWebView)
-├── antigravity_pm.spec      # PyInstaller spec bundling frontend/dist
-├── build_exe.ps1            # Build script for standalone Windows .exe
-├── run_dev.ps1              # Dev mode launcher (Vite HMR + PyWebView)
-├── requirements.txt         # Python dependencies
-├── backend/
-│   ├── paths.py             # PyInstaller-safe resource & AppData/portable paths
-│   ├── config_store.py      # config.json & SQLite projects/backups store
-│   ├── scanner.py           # Offline drive/folder scanner & project heuristics
-│   ├── workspace_ops.py     # Safe copy, SHA-256 smart sync, in-folder ZIP backup
-│   ├── system_actions.py    # Native folder picker, VS Code, Explorer, Terminal
-│   └── api.py               # FastAPI REST endpoints + static SPA serving
-├── frontend/
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── src/
-│       ├── App.tsx
-│       ├── api.ts
-│       ├── i18n.ts          # Full EN & FA translations
-│       ├── styles/theme.css # True Black Glassmorphism, Light Mode & RTL CSS
-│       └── components/
-└── tests/
-    └── test_core.py         # Automated scanner, sync, ZIP & API tests
-```
-
----
-
-## Running in Dev Mode
-
-### Prerequisites
-- Python 3.11+ (`pip install -r requirements.txt`)
-- Node.js 18+ & npm (`cd frontend && npm install`)
-
-### Option A: One-Command Dev Launcher (Recommended)
 ```powershell
-.\run_dev.ps1
-```
-This starts the Vite dev server (`http://127.0.0.1:5173`) with hot module reload and launches the native PyWebView window pointing to it while FastAPI serves `/api/*`.
-
-### Option B: Manual Two-Terminal Dev Mode
-Terminal 1 (Frontend Vite HMR):
-```powershell
-cd frontend
-npm run dev
-```
-
-Terminal 2 (Backend + Desktop Window):
-```powershell
-python main.py --dev
-```
-*(Or run `python main.py --api-only` if you want to inspect the UI in a regular browser at `http://127.0.0.1:5173`.)*
-
----
-
-## Building the Standalone Windows `.exe`
-
-Run the automated build script from PowerShell:
-```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 .\build_exe.ps1
 ```
 
-Or run the two steps manually:
-```powershell
-cd frontend
-npm run build
-cd ..
-python -m PyInstaller --noconfirm --clean antigravity_pm.spec
-```
+فایل مورد انتظار `dist\DevVault.exe` است. دستور بیلد ابتدا فرانت‌اند را می‌سازد، سپس PyInstaller را اجرا می‌کند. نتیجه و عملکرد آن باید روی خود ویندوز تأیید شود؛ PyInstaller خروجی ویندوز را در لینوکس تولید نمی‌کند. برای حالت توسعه از `run_dev.ps1` استفاده کنید.
 
-The standalone executable will be generated at:
-```text
-dist\AntigravityProjectManager.exe
-```
-
----
-
-## Running Tests
+## تست
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
+
+بعضی آزمون‌های لینک نمادین ممکن است به مجوز ساخت symlink در ویندوز نیاز داشته باشند. برای تأیید نهایی، روی ویندوز نصب و اجرای exe، اسکن، بکاپ و حذف را با داده‌های آزمایشی بررسی کنید، نه داده‌های ارزشمند.
+
+## داده‌ها و حفظ سازگاری
+
+برای حفظ تنظیمات و پایگاه داده کاربران نسخه قبلی، نام پوشه ذخیره‌سازی موجود تغییر نکرده است: `%APPDATA%\AntigravityDevTools`. با قرار دادن `portable.flag` کنار برنامه، از پوشه محلی `data` استفاده می‌شود. بکاپ گرفتن از این داده‌ها پیش از ارتقا توصیه می‌شود.
+
+## سازنده
+
+Ali Mehraban — Telegram: [@alimehraban2237](https://t.me/alimehraban2237)
+
+## ساخت نصاب و انتشار در GitHub Releases
+
+پس از آپلود همه فایل‌های پروژه، در GitHub بخش Actions و گردش کار **Build and publish Windows installer** را انتخاب کنید. با **Run workflow** و یک تگ جدید مانند `v1.0.0`، آزمون‌ها و بیلد روی ویندوز اجرا می‌شوند. در صورت موفقیت، نصاب Inno Setup ساخته و داخل `DevVault-Windows-Setup.zip` در Releases منتشر می‌شود. همان ZIP به‌عنوان artifact گردش کار نیز ذخیره می‌شود. نسخه‌ای انتخاب کنید که از قبل Release نداشته باشد. این گردش کار فقط با درخواست دستی اجرا می‌شود و به مجوز `contents: write` نیاز دارد.
+
+فایل نصاب امضای دیجیتال ندارد و ممکن است Windows SmartScreen هنگام اجرا هشدار بدهد. برای حذف هشدار به امضای کد معتبر نیاز است. در مقصد نصب `DevVault.exe` قرار می‌گیرد؛ داده‌های کاربر به طور خودکار با uninstall حذف نمی‌شوند. Microsoft Edge WebView2 Runtime روی سیستم مقصد لازم است.

@@ -73,19 +73,9 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand-box">
         <div className="brand-logo" aria-hidden="true">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M12 2L20 7V17L12 22L4 17V7L12 2Z"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M12 7L16.5 15H7.5L12 7Z"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-            />
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="4" width="18" height="16" rx="4" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M8.5 9L6 12l2.5 3M15.5 9l2.5 3-2.5 3M13 8l-2 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
         <div className="brand-text">

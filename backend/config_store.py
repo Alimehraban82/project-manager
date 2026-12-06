@@ -31,6 +31,8 @@ DEFAULT_EXCLUDED_FOLDERS = [
 ]
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    "onboarding_completed": False,
+    "scan_formats": [".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".odt", ".ods", ".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".java", ".cs", ".sln", ".csproj", ".c", ".cpp", ".h", ".rs", ".go", ".php", "package.json", "requirements.txt", "pyproject.toml", "pom.xml", "cargo.toml", "go.mod", ".blend", ".max", ".fbx", ".obj", ".ma", ".mb", ".c4d", ".3ds", ".psd", ".ai", ".fig", ".aep", ".prproj", ".uproject", "project.godot", ".ipynb", ".onnx", ".safetensors", ".gguf", ".pt", ".pth", ".h5", ".keras", ".tflite"],
     "theme": "dark",
     "language": "en",
     "destination_path": "",
@@ -39,7 +41,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "excluded_folders": list(DEFAULT_EXCLUDED_FOLDERS),
     "scan_max_depth": 4,
     "last_scan_paths": [],
-    "custom_categories": ["Personal", "University", "Other"],
+    "custom_categories": ["Personal", "Other"],
     "default_view_mode": "compact",
 }
 
@@ -70,6 +72,9 @@ class LocalStore:
                 except (json.JSONDecodeError, OSError):
                     existing = {}
                 merged = {**DEFAULT_CONFIG, **existing}
+                merged["custom_categories"] = [c for c in merged.get("custom_categories", []) if c.strip().lower() != "university" and c.strip() != "دانشگاهی"]
+                if "Other" not in merged["custom_categories"]:
+                    merged["custom_categories"].append("Other")
                 self._write_config(merged)
 
     def _write_config(self, cfg: dict[str, Any]) -> None:
@@ -90,6 +95,8 @@ class LocalStore:
             cfg = self.get_config()
             for key, value in patch.items():
                 if key in DEFAULT_CONFIG and value is not None:
+                    if key == "custom_categories":
+                        value = [c for c in value if c.strip().lower() != "university" and c.strip() != "دانشگاهی"]
                     cfg[key] = value
             self._write_config(cfg)
             return cfg
@@ -144,6 +151,9 @@ class LocalStore:
                 )
                 """
             )
+            # Migrate metadata only; copied and original paths remain untouched.
+            conn.execute("UPDATE projects SET category = 'Other' WHERE lower(trim(category)) = 'university' OR trim(category) = 'دانشگاهی'")
+            conn.execute("UPDATE projects SET project_type = 'General / Other' WHERE lower(trim(project_type)) = 'university / academic'")
             conn.commit()
 
     def _row_to_project(self, row: sqlite3.Row) -> dict[str, Any]:

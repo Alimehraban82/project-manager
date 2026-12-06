@@ -6,9 +6,10 @@ import hashlib
 import os
 import shutil
 import zipfile
+import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from backend.config_store import DEFAULT_EXCLUDED_FOLDERS, utc_now_iso
 from backend.scanner import compute_folder_stats, sanitize_folder_name
@@ -267,6 +268,7 @@ def create_project_zip_backup(
     use_subfolder: bool = True,
     excluded_folders: list[str] | None = None,
     prefer_copied: bool = True,
+    progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Create a timestamped ZIP backup directly inside the project's folder (or Backups/ subfolder)."""
     copied_str = project.get("copied_path", "")
@@ -284,47 +286,54 @@ def create_project_zip_backup(
     backup_dir = (target_root / "Backups") if use_subfolder else target_root
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    zip_name = f"{clean_title}_Backup_{today}.zip"
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    zip_name = f"{clean_title}_Backup_{stamp}_{uuid.uuid4().hex[:8]}.zip"
     zip_path = backup_dir / zip_name
-    if zip_path.exists():
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        zip_name = f"{clean_title}_Backup_{stamp}.zip"
-        zip_path = backup_dir / zip_name
-
-    excluded_set = {d.lower() for d in (excluded_folders or DEFAULT_EXCLUDED_FOLDERS)}
-    tmp_zip = zip_path.with_suffix(".tmp")
+    excluded_set = {d.lower() for d in (excluded_folders if excluded_folders is not None else DEFAULT_EXCLUDED_FOLDERS)}
+    tmp_zip = backup_dir / f".{zip_name}.{uuid.uuid4().hex}.tmp"
     archived_files = 0
-
+    if progress:
+        progress(0, 0, "preparing")
+    files: list[tuple[Path, int]] = []
+    def walk_error(exc: OSError) -> None:
+        raise exc
+    for dirpath, dirnames, filenames in os.walk(target_root, topdown=True, followlinks=False, onerror=walk_error):
+        dirnames[:] = [d for d in dirnames if d.lower() != "backups" and not (exclude_heavy and d.lower() in excluded_set)]
+        for directory in dirnames:
+            if (Path(dirpath) / directory).is_symlink():
+                raise ValueError(f"Cannot back up symbolic link safely: {Path(dirpath) / directory}")
+        for fname in filenames:
+            if fname.lower().endswith(".tmp") or ("_backup_" in fname.lower() and fname.lower().endswith(".zip")):
+                continue
+            fpath = Path(dirpath) / fname
+            if fpath.is_symlink():
+                raise ValueError(f"Cannot back up symbolic link safely: {fpath}")
+            files.append((fpath, fpath.stat().st_size))
+    total = sum(size for _, size in files)
+    done = 0
+    stored_extensions = {".zip", ".7z", ".rar", ".gz", ".bz2", ".xz", ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".mp4", ".mov", ".mkv", ".ogg", ".pdf"}
     try:
-        with zipfile.ZipFile(tmp_zip, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-            for dirpath, dirnames, filenames in os.walk(target_root, topdown=True, followlinks=False):
-                # Always exclude the Backups folder itself so backups never nest recursively
-                filtered_dirs: list[str] = []
-                for d in dirnames:
-                    dl = d.lower()
-                    if dl == "backups":
-                        continue
-                    if exclude_heavy and dl in excluded_set:
-                        continue
-                    filtered_dirs.append(d)
-                dirnames[:] = filtered_dirs
-
-                for fname in filenames:
-                    # Skip existing backup zips and temporary archives
-                    if fname.lower().endswith(".tmp") or ("_backup_" in fname.lower() and fname.lower().endswith(".zip")):
-                        continue
-                    fpath = Path(dirpath) / fname
-                    arcname = fpath.relative_to(target_root)
-                    try:
-                        zf.write(fpath, arcname=str(arcname))
-                        archived_files += 1
-                    except OSError:
-                        continue
-
+        if progress:
+            progress(done, total, "running")
+        with zipfile.ZipFile(tmp_zip, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as zf:
+            for fpath, expected_size in files:
+                info = zipfile.ZipInfo.from_file(fpath, arcname=str(fpath.relative_to(target_root)))
+                info.compress_type = zipfile.ZIP_STORED if fpath.suffix.lower() in stored_extensions else zipfile.ZIP_DEFLATED
+                info._compresslevel = 1
+                copied = 0
+                with fpath.open("rb") as source, zf.open(info, "w", force_zip64=True) as target:
+                    while chunk := source.read(1024 * 1024):
+                        target.write(chunk)
+                        copied += len(chunk)
+                        done += len(chunk)
+                        if progress:
+                            progress(done, total, "running")
+                if copied != expected_size:
+                    raise OSError(f"File size changed during backup: {fpath}")
+                archived_files += 1
         tmp_zip.replace(zip_path)
     except Exception:
-        if tmp_zip.exists():
-            tmp_zip.unlink(missing_ok=True)
+        tmp_zip.unlink(missing_ok=True)
         raise
 
     return {
@@ -335,3 +344,52 @@ def create_project_zip_backup(
         "archived_files": archived_files,
         "excluded_heavy": exclude_heavy,
     }
+
+
+def delete_workspace_copy(project: dict[str, Any], workspace_path: str, projects: list[dict[str, Any]]) -> None:
+    """Delete only a verified workspace copy; never delete/overlap a tracked source or another copy.
+
+    Refuse links and Windows reparse points rather than attempting to follow them.
+    Metadata is intentionally not removed here if deletion fails.
+    """
+    copied = project.get("copied_path", "")
+    if not copied or not workspace_path:
+        raise ValueError("No copied folder or workspace is configured.")
+    raw_copy = Path(copied)
+    raw_workspace = Path(workspace_path)
+    if not raw_copy.is_absolute() or not raw_workspace.is_absolute():
+        raise ValueError("Workspace and copied folder paths must be absolute.")
+
+    def is_link_or_reparse(path: Path) -> bool:
+        st = path.lstat()
+        return path.is_symlink() or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+    if not raw_workspace.is_dir() or not raw_copy.is_dir():
+        raise ValueError("Workspace or copied folder does not exist.")
+    workspace = raw_workspace.resolve(strict=True)
+    target = raw_copy.resolve(strict=True)
+    if target == workspace or not target.is_relative_to(workspace):
+        raise ValueError("The copied folder must be strictly inside the current workspace.")
+    # Refuse aliases in the workspace path and between workspace and target.
+    for path in [raw_workspace, raw_copy, *raw_copy.parents]:
+        if path.exists() and is_link_or_reparse(path):
+            raise ValueError(f"Refusing a linked path: {path}")
+    for other in projects:
+        paths = [other.get("original_path", "")]
+        if other.get("id") != project.get("id"):
+            paths.append(other.get("copied_path", ""))
+        for text in paths:
+            if not text:
+                continue
+            protected = Path(text).resolve()
+            if target == protected or target.is_relative_to(protected) or protected.is_relative_to(target):
+                raise ValueError("The copy overlaps a tracked original or another project copy.")
+
+    def walk_error(exc: OSError) -> None:
+        raise exc
+    for root, dirs, files in os.walk(target, followlinks=False, onerror=walk_error):
+        for name in dirs + files:
+            child = Path(root) / name
+            if is_link_or_reparse(child):
+                raise ValueError(f"Refusing to delete a folder containing a link: {child}")
+    shutil.rmtree(target)
